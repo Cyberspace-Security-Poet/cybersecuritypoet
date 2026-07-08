@@ -1,0 +1,160 @@
+│ Plan to implement                                                                                                    │
+│                                                                                                                      │
+│ CyberSecurityPoet 三项改进计划                                                                                       │
+│                                                                                                                      │
+│ Context                                                                                                              │
+│                                                                                                                      │
+│ 项目是一个 Next.js 16 古风+赛博朋克网络安全博客，目前存在三个问题：                                                  │
+│ 1. 所有数据硬编码在组件中（7个组件有重复数据）                                                                       │
+│ 2. 缺少博客文章系统（核心功能缺失）                                                                                  │
+│ 3. next.config.mjs 关闭了 TS 错误检查和图片优化                                                                      │
+│                                                                                                                      │
+│ 按依赖顺序实施：数据分离 → 修复构建配置 → 博客系统。                                                                 │
+│                                                                                                                      │
+│ ---                                                                                                                  │
+│ 阶段一：数据分离                                                                                                     │
+│                                                                                                                      │
+│ 将 7 个组件中的硬编码数据抽取到 lib/data/ 目录。                                                                     │
+│                                                                                                                      │
+│ 新建文件                                                                                                             │
+│                                                                                                                      │
+│ ┌────────────────────────┬──────────────────────────────────────────────────────────────────────────────┐            │
+│ │          文件          │                                     内容                                     │            │
+│ ├────────────────────────┼──────────────────────────────────────────────────────────────────────────────┤            │
+│ │ lib/data/types.ts      │ 所有共享 TS 接口 (HTBMachine, VulnlabEntry, InsightCard, Skill, NavItem 等)  │            │
+│ ├────────────────────────┼──────────────────────────────────────────────────────────────────────────────┤            │
+│ │ lib/icons.ts           │ 图标名到 Lucide 组件的映射器，使数据层不依赖 React                           │            │
+│ ├────────────────────────┼──────────────────────────────────────────────────────────────────────────────┤            │
+│ │ lib/data/navigation.ts │ navItems（含新增"博客"链接）+ socialLinks（合并 header/footer/about 的重复） │            │
+│ ├────────────────────────┼──────────────────────────────────────────────────────────────────────────────┤            │
+│ │ lib/data/htb.ts        │ htbMachines 数组 + difficultyColors/Labels + htbStats                        │            │
+│ ├────────────────────────┼──────────────────────────────────────────────────────────────────────────────┤            │
+│ │ lib/data/vulnlab.ts    │ vulnlabEntries + typeColors/Labels/Icons                                     │            │
+│ ├────────────────────────┼──────────────────────────────────────────────────────────────────────────────┤            │
+│ │ lib/data/oscp.ts       │ insights + progressSteps（icon 改存字符串名）                                │            │
+│ ├────────────────────────┼──────────────────────────────────────────────────────────────────────────────┤            │
+│ │ lib/data/about.ts      │ skills + certifications                                                      │            │
+│ ├────────────────────────┼──────────────────────────────────────────────────────────────────────────────┤            │
+│ │ lib/data/hero.ts       │ poetryLines + heroTags                                                       │            │
+│ ├────────────────────────┼──────────────────────────────────────────────────────────────────────────────┤            │
+│ │ lib/data/index.ts      │ Barrel 导出                                                                  │            │
+│ └────────────────────────┴──────────────────────────────────────────────────────────────────────────────┘            │
+│                                                                                                                      │
+│ 修改文件                                                                                                             │
+│                                                                                                                      │
+│ - components/header.tsx — 删除 navItems，改为 import { navItems } from "@/lib/data"                                  │
+│ - components/footer.tsx — 删除重复的 footerLinks/socialLinks，统一从 lib/data 导入                                   │
+│ - components/htb-section.tsx — 删除接口+数据+颜色映射，改为导入                                                      │
+│ - components/vulnlab-section.tsx — 同上，图标通过 iconMap 解析                                                       │
+│ - components/oscp-insights-section.tsx — 同上                                                                        │
+│ - components/about-section.tsx — 删除 skills/certifications/socialLinks                                              │
+│ - components/hero.tsx — 删除 poetryLines，导入 heroTags                                                              │
+│                                                                                                                      │
+│ 关键设计决策：图标存储为字符串名（"Github" 而非直接引用组件），通过 lib/icons.ts 的 getIcon()                        │
+│ 解析，保持数据层纯净可序列化。                                                                                       │
+│                                                                                                                      │
+│ ---                                                                                                                  │
+│ 阶段二：修复构建配置                                                                                                 │
+│                                                                                                                      │
+│ 修改 next.config.mjs                                                                                                 │
+│                                                                                                                      │
+│ - 删除 typescript.ignoreBuildErrors: true                                                                            │
+│ - 删除 images.unoptimized: true                                                                                      │
+│                                                                                                                      │
+│ 修复可能暴露的 TS 错误                                                                                               │
+│                                                                                                                      │
+│ - 运行 npm run build，逐个修复报错                                                                                   │
+│ - 已知问题：hero.tsx 中 mt+12 应为 mt-12                                                                             │
+│                                                                                                                      │
+│ ---                                                                                                                  │
+│ 阶段三：MDX 博客系统（完整版）                                                                                       │
+│                                                                                                                      │
+│ 新增依赖                                                                                                             │
+│                                                                                                                      │
+│ next-mdx-remote gray-matter rehype-pretty-code shiki rehype-slug rehype-autolink-headings reading-time               │
+│                                                                                                                      │
+│ 目录结构                                                                                                             │
+│                                                                                                                      │
+│ content/blog/                                                                                                        │
+│   hello-world.mdx              # 示例文章                                                                            │
+│   devvortex-htb-writeup.mdx    # 示例 HTB writeup                                                                    │
+│                                                                                                                      │
+│ lib/                                                                                                                 │
+│   mdx.ts                       # 核心：读取MDX、解析frontmatter、提取标题、计算阅读时间                              │
+│                                                                                                                      │
+│ components/blog/                                                                                                     │
+│   mdx-components.tsx            # 自定义 MDX 渲染组件（匹配古风设计）                                                │
+│   code-block.tsx                # 终端风格代码块（仿 hero 的终端样式）                                               │
+│   blog-card.tsx                 # 文章预览卡片（复用现有卡片风格）                                                   │
+│   blog-header.tsx               # 博客列表页头部                                                                     │
+│   blog-filter.tsx               # 分类/标签过滤（client component）                                                  │
+│   blog-toc.tsx                  # 目录导航（IntersectionObserver 跟踪）                                              │
+│   blog-nav.tsx                  # 上一篇/下一篇导航                                                                  │
+│                                                                                                                      │
+│ app/blog/                                                                                                            │
+│   page.tsx                      # 文章列表页（Server Component，支持 searchParams 过滤）                             │
+│   [slug]/page.tsx               # 文章详情页（MDXRemote + rehype 插件 + SEO metadata）                               │
+│                                                                                                                      │
+│ 核心实现要点                                                                                                         │
+│                                                                                                                      │
+│ lib/mdx.ts — 提供：                                                                                                  │
+│ - getAllPosts() — 读取 content/blog/*.mdx，gray-matter 解析，按日期降序                                              │
+│ - getPostBySlug(slug) — 单篇获取                                                                                     │
+│ - getAdjacentPosts(slug) — 上下篇                                                                                    │
+│ - getAllCategories() / getAllTags() — 去重提取                                                                       │
+│                                                                                                                      │
+│ app/blog/[slug]/page.tsx — 使用：                                                                                    │
+│ - next-mdx-remote/rsc 的 MDXRemote 渲染                                                                              │
+│ - rehype-pretty-code（one-dark-pro 主题）代码高亮                                                                    │
+│ - rehype-slug + rehype-autolink-headings 标题锚点                                                                    │
+│ - generateStaticParams() 静态生成                                                                                    │
+│ - generateMetadata() SEO + OpenGraph                                                                                 │
+│                                                                                                                      │
+│ components/blog/blog-toc.tsx — 功能：                                                                                │
+│ - 从 headings 数组渲染嵌套列表                                                                                       │
+│ - IntersectionObserver 追踪当前可见标题                                                                              │
+│ - 桌面端 sticky 侧边栏，移动端隐藏                                                                                   │
+│                                                                                                                      │
+│ app/globals.css — 添加 .prose-custom 样式：                                                                          │
+│ - h2: ZCOOL_XiaoWei 字体 + 左侧朱红边线                                                                              │
+│ - blockquote: 古风引用样式                                                                                           │
+│ - code/pre: JetBrains_Mono + 终端风格                                                                                │
+│ - hr: 云纹分隔符风格                                                                                                 │
+│                                                                                                                      │
+│ MDX Frontmatter 格式                                                                                                 │
+│                                                                                                                      │
+│ ---                                                                                                                  │
+│ title: "HTB Devvortex 靶机攻略"                                                                                      │
+│ date: "2024-03-15"                                                                                                   │
+│ category: "HTB"                                                                                                      │
+│ tags: ["Joomla", "CVE", "MySQL"]                                                                                     │
+│ excerpt: "通过Joomla信息泄露获取凭据..."                                                                             │
+│ published: true                                                                                                      │
+│ ---                                                                                                                  │
+│                                                                                                                      │
+│ ---                                                                                                                  │
+│ 操作总览                                                                                                             │
+│                                                                                                                      │
+│ ┌──────────┬──────────┬──────────┬────────────┐                                                                      │
+│ │   阶段   │ 新建文件 │ 修改文件 │  安装依赖  │                                                                      │
+│ ├──────────┼──────────┼──────────┼────────────┤                                                                      │
+│ │ 数据分离 │ 9        │ 7        │ 0          │                                                                      │
+│ ├──────────┼──────────┼──────────┼────────────┤                                                                      │
+│ │ 构建修复 │ 0        │ 1-2      │ 0          │                                                                      │
+│ ├──────────┼──────────┼──────────┼────────────┤                                                                      │
+│ │ 博客系统 │ 12       │ 2        │ 7 packages │                                                                      │
+│ ├──────────┼──────────┼──────────┼────────────┤                                                                      │
+│ │ 合计     │ 21       │ ~10      │ 7          │                                                                      │
+│ └──────────┴──────────┴──────────┴────────────┘                                                                      │
+│                                                                                                                      │
+│ ---                                                                                                                  │
+│ 验证步骤                                                                                                             │
+│                                                                                                                      │
+│ 1. 阶段一后：npm run dev → 各 Section 数据渲染不变，过滤功能正常                                                     │
+│ 2. 阶段二后：npm run build → 零错误通过，图片优化生效                                                                │
+│ 3. 阶段三后：                                                                                                        │
+│   - /blog 列表页正常渲染，分类/标签过滤工作                                                                          │
+│   - /blog/hello-world 详情页 MDX 渲染正确，代码高亮                                                                  │
+│   - 目录导航跟踪滚动，上下篇导航正确                                                                                 │
+│   - 移动端响应式正常                                                                                                 │
+│   - npm run build 静态生成成功     
